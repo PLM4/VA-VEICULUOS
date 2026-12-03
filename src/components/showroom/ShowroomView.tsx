@@ -13,6 +13,7 @@ import { usePaginatedList } from '../../hooks/usePaginatedList';
 interface ShowroomViewProps {
   vehicles: Vehicle[];
   store: StoreProfile;
+  isLoading?: boolean;
   onEnterManagement: () => void;
   onRefreshCatalog?: () => Promise<void> | void;
 }
@@ -20,6 +21,7 @@ interface ShowroomViewProps {
 export const ShowroomView: React.FC<ShowroomViewProps> = ({
   vehicles,
   store,
+  isLoading = false,
   onEnterManagement,
   onRefreshCatalog
 }) => {
@@ -651,7 +653,13 @@ export const ShowroomView: React.FC<ShowroomViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-6 border-b border-[#2D2D32]">
               <div>
                 <p className="text-xs text-[#A7A7AB]">
-                  Exibindo <strong className="text-white font-bold tabular-nums">{filteredVehicles.length}</strong> de <strong className="text-white font-bold tabular-nums">{inStockVehicles.length}</strong> veículos em estoque
+                  {isLoading && inStockVehicles.length === 0 ? (
+                    <span>Carregando veículos em estoque...</span>
+                  ) : (
+                    <>
+                      Exibindo <strong className="text-white font-bold tabular-nums">{filteredVehicles.length}</strong> de <strong className="text-white font-bold tabular-nums">{inStockVehicles.length}</strong> veículos em estoque
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -687,8 +695,25 @@ export const ShowroomView: React.FC<ShowroomViewProps> = ({
               )}
             </div>
 
-            {/* Caso sem resultados */}
-            {filteredVehicles.length === 0 ? (
+            {/* Estado de carregamento inicial ou sem resultados */}
+            {isLoading && inStockVehicles.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                {[1, 2, 3, 4, 5, 6].map((idx) => (
+                  <div
+                    key={idx}
+                    className="bg-[#17171A] border border-[#2D2D32] rounded-[14px] overflow-hidden animate-pulse flex flex-col"
+                  >
+                    <div className="aspect-[16/10] bg-[#202024]" />
+                    <div className="p-4 space-y-3">
+                      <div className="h-4 bg-[#202024] rounded w-3/4" />
+                      <div className="h-3 bg-[#202024] rounded w-1/2" />
+                      <div className="h-6 bg-[#202024] rounded w-2/5 mt-2" />
+                      <div className="h-9 bg-[#202024] rounded-[8px] w-full mt-3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filteredVehicles.length === 0 ? (
               <div className="text-center py-20 bg-[#121214] rounded-[16px] border border-[#2D2D32] p-8">
                 <Car className="w-12 h-12 text-[#68686E] mx-auto mb-3" />
                 <h3 className="text-base font-bold text-white font-display">Nenhum veículo encontrado</h3>

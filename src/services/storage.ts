@@ -136,7 +136,7 @@ function safeSetItem(key: string, value: string): 'localStorage' | 'memory' {
   }
 }
 
-const CURRENT_DATA_VERSION = 'vaveiculos_presentation_2026_11_v3';
+const CURRENT_DATA_VERSION = 'vaveiculos_prod_clean_2026_12_v4';
 const DATA_VERSION_KEY = 'vaveiculos_cache_data_version';
 
 function checkAndInvalidateLegacyCache(): void {
@@ -144,14 +144,19 @@ function checkAndInvalidateLegacyCache(): void {
     const existingVer = safeGetItem(DATA_VERSION_KEY);
     if (existingVer !== CURRENT_DATA_VERSION) {
       safeSetItem(DATA_VERSION_KEY, CURRENT_DATA_VERSION);
-      safeSetItem(STORAGE_KEYS.VEHICLES, JSON.stringify(SEED_VEHICLES));
-      safeSetItem(STORAGE_KEYS.PUBLIC_VEHICLES, JSON.stringify(SEED_VEHICLES.map(sanitizePublicVehicle)));
-      safeSetItem(STORAGE_KEYS.STORE, JSON.stringify(SEED_STORE));
-      safeSetItem(STORAGE_KEYS.FINANCIERS, JSON.stringify(SEED_FINANCIERS));
-      safeSetItem(STORAGE_KEYS.SALESPEOPLE, JSON.stringify(SEED_SALESPEOPLE));
-      safeSetItem(STORAGE_KEYS.USERS, JSON.stringify(SEED_USERS));
-      safeSetItem(STORAGE_KEYS.OWNERS, JSON.stringify(SEED_OWNERS));
-      safeSetItem(STORAGE_KEYS.SALES, JSON.stringify(SEED_SALES));
+      // Remove qualquer cache legado que possa conter veículos/dados fictícios anteriores
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEYS.VEHICLES);
+        localStorage.removeItem(STORAGE_KEYS.PUBLIC_VEHICLES);
+        localStorage.removeItem(STORAGE_KEYS.OWNERS);
+        localStorage.removeItem(STORAGE_KEYS.SALES);
+        localStorage.removeItem(STORAGE_KEYS.SALESPEOPLE);
+      }
+      memoryFallbackStore.delete(STORAGE_KEYS.VEHICLES);
+      memoryFallbackStore.delete(STORAGE_KEYS.PUBLIC_VEHICLES);
+      memoryFallbackStore.delete(STORAGE_KEYS.OWNERS);
+      memoryFallbackStore.delete(STORAGE_KEYS.SALES);
+      memoryFallbackStore.delete(STORAGE_KEYS.SALESPEOPLE);
     }
   } catch {
     // Silencioso em caso de restrição de storage
@@ -1173,9 +1178,9 @@ export const storageService = {
   getVehicles(): Vehicle[] {
     try {
       const data = safeGetItem(STORAGE_KEYS.VEHICLES);
-      return data ? JSON.parse(data) : SEED_VEHICLES;
+      return data ? JSON.parse(data) : [];
     } catch {
-      return SEED_VEHICLES;
+      return [];
     }
   },
   getPublicVehicles(): Vehicle[] {
@@ -1194,9 +1199,9 @@ export const storageService = {
           return parsed.map(sanitizePublicVehicle);
         }
       }
-      return SEED_VEHICLES.map(sanitizePublicVehicle);
+      return [];
     } catch {
-      return SEED_VEHICLES.map(sanitizePublicVehicle);
+      return [];
     }
   },
   saveVehicles(vehicles: Vehicle[]): void {

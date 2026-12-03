@@ -102,6 +102,7 @@ export default function App() {
 
   // Entities State from LocalStorage / Firestore
   const [publicVehicles, setPublicVehicles] = useState<Vehicle[]>(() => storageService.getPublicVehicles());
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(() => storageService.getPublicVehicles().length === 0);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [owners, setOwners] = useState<FormerOwner[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
@@ -277,6 +278,7 @@ export default function App() {
           setVehicles(merged);
           setPublicVehicles(merged.map(sanitizePublicVehicle));
         }
+        setIsLoadingCatalog(false);
       });
     } else {
       // Visitante anônimo da Vitrine Pública: escuta vehicles_public reconciliada
@@ -285,6 +287,7 @@ export default function App() {
           const merged = storageService.reconcileRemotePublicVehicles(liveList);
           setPublicVehicles(merged);
         }
+        setIsLoadingCatalog(false);
       });
     }
 
@@ -293,6 +296,8 @@ export default function App() {
       refreshData(isStaffAuthenticated, userRole);
     }).catch(err => {
       console.warn('Sincronização em segundo plano:', err);
+    }).finally(() => {
+      setIsLoadingCatalog(false);
     });
 
     return () => {
@@ -706,6 +711,7 @@ export default function App() {
           <ShowroomView
             vehicles={publicVehicles}
             store={store}
+            isLoading={isLoadingCatalog}
             onEnterManagement={handleEnterManagement}
             onRefreshCatalog={async () => {
               try {
