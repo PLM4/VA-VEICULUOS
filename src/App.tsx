@@ -280,25 +280,36 @@ export default function App() {
         }
         setIsLoadingCatalog(false);
       });
+
+      // Sincronização completa inicial para equipe autenticada
+      storageService.syncFromFirestore(true, userRole).then(() => {
+        refreshData(true, userRole);
+      }).catch(err => {
+        console.warn('Sincronização em segundo plano:', err);
+      }).finally(() => {
+        setIsLoadingCatalog(false);
+      });
     } else {
-      // Visitante anônimo da Vitrine Pública: escuta vehicles_public reconciliada
+      // Visitante anônimo da Vitrine Pública: usa um ÚNICO canal em tempo real (IndexedDB + vehicles_public em_estoque)
+      // Evita baixar toda a coleção 3x em paralelo na abertura da página!
       unsubPublic = firebaseDb.subscribeToPublicVehicles((liveList) => {
-        if (liveList && liveList.length > 0) {
+        if (liveList.length > 0) {
           const merged = storageService.reconcileRemotePublicVehicles(liveList);
           setPublicVehicles(merged);
+        } else {
+          storageService.savePublicVehicles([]);
+          setPublicVehicles([]);
         }
         setIsLoadingCatalog(false);
       });
-    }
 
-    // 3. Sincronização completa inicial em segundo plano
-    storageService.syncFromFirestore(isStaffAuthenticated, userRole).then(() => {
-      refreshData(isStaffAuthenticated, userRole);
-    }).catch(err => {
-      console.warn('Sincronização em segundo plano:', err);
-    }).finally(() => {
-      setIsLoadingCatalog(false);
-    });
+      // Atualiza apenas dados institucionais da loja (documento leve < 2 KB) em paralelo
+      firebaseDb.getStoreProfile().then((remoteStore) => {
+        if (remoteStore) {
+          setStore(remoteStore);
+        }
+      }).catch(() => {});
+    }
 
     return () => {
       if (unsubPublic) unsubPublic();

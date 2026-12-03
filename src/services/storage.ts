@@ -1210,7 +1210,19 @@ export const storageService = {
   },
   savePublicVehicles(vehicles: Vehicle[]): void {
     const sanitized = vehicles.map(sanitizePublicVehicle);
-    safeSetItem(STORAGE_KEYS.PUBLIC_VEHICLES, JSON.stringify(sanitized));
+    const target = safeSetItem(STORAGE_KEYS.PUBLIC_VEHICLES, JSON.stringify(sanitized));
+    // Se todas as 10 fotos excederem a cota de 5MB do localStorage, salva versão leve (só foto de capa)
+    // no localStorage para renderização instantânea (0ms) no próximo acesso, mantendo todas as fotos em memória.
+    if (target === 'memory' && typeof localStorage !== 'undefined') {
+      try {
+        const lightweight = sanitized
+          .filter(v => v.status === 'em_estoque' && v.visivelVitrine !== false)
+          .map(v => ({ ...v, fotos: v.fotos.slice(0, 1) }));
+        localStorage.setItem(STORAGE_KEYS.PUBLIC_VEHICLES, JSON.stringify(lightweight));
+      } catch {
+        // Ignora se ainda assim ultrapassar a cota
+      }
+    }
   },
   reconcileRemoteVehicles(remoteList: Vehicle[]): Vehicle[] {
     if (!Array.isArray(remoteList) || remoteList.length === 0) {
@@ -2110,31 +2122,28 @@ export const storageService = {
   // Sincronização híbrida resiliente com Firebase Firestore (preserva edições offline via OCC / merge por versão)
   async syncFromFirestore(isStaffAuthenticated: boolean = false, userRole: UserRole = 'vendedor'): Promise<{ vehicles: number; owners: number; sales: number }> {
     try {
-      // Visitante anônimo da Vitrine Pública: baixa e combina vehicles_public + vehicles (sanitizados) preservando pendências locais
+      // Visitante anônimo da Vitrine Pública: baixa apenas vehicles_public (em_estoque) + store_config (evita download duplicado)
       if (!isStaffAuthenticated) {
-        const [remotePublicVehicles, remoteVehiclesFallback, remoteStore] = await Promise.all([
+        const [remotePublicVehicles, remoteStore] = await Promise.all([
           firebaseDb.getPublicVehicles(),
-          firebaseDb.getVehicles(),
           firebaseDb.getStoreProfile()
         ]);
 
-        // Unifica veículos de vehicles_public e vehicles (sanitizados), mantendo a versão mais recente de cada ID
-        const combinedById = new Map<string, Vehicle>();
-        for (const v of remotePublicVehicles) {
-          combinedById.set(v.id, sanitizePublicVehicle(v));
+        let combinedRemote = remotePublicVehicles.map(sanitizePublicVehicle);
+        // Só consulta vehicles como fallback se vehicles_public estiver vazia
+        if (combinedRemote.length === 0) {
+          const fallbackVehicles = await firebaseDb.getVehicles();
+          combinedRemote = fallbackVehicles
+            .filter(v => v.status === 'em_estoque')
+            .map(sanitizePublicVehicle);
         }
-        for (const rawV of remoteVehiclesFallback) {
-          const sanitized = sanitizePublicVehicle(rawV);
-          const existing = combinedById.get(sanitized.id);
-          if (!existing || isLocalEntityNewer(sanitized, existing, false)) {
-            combinedById.set(sanitized.id, sanitized);
-          }
-        }
-        const combinedRemote = Array.from(combinedById.values());
 
         let finalPublicList = this.getPublicVehicles();
         if (combinedRemote.length > 0) {
           finalPublicList = this.reconcileRemotePublicVehicles(combinedRemote);
+        } else {
+          this.savePublicVehicles([]);
+          finalPublicList = [];
         }
         if (remoteStore) {
           const hasPendingLocalStore = getPendingSyncQueue().some(

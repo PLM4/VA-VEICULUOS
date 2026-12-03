@@ -2,7 +2,10 @@ import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getAnalytics, Analytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, Auth } from 'firebase/auth';
 import { 
-  getFirestore, 
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   Firestore,
   doc, 
   setDoc, 
@@ -13,6 +16,8 @@ import {
   runTransaction,
   serverTimestamp,
   onSnapshot,
+  query,
+  where,
   Unsubscribe 
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -97,10 +102,22 @@ let initializedAnalytics: Analytics | null = null;
 try {
   initializedApp = initializeApp(firebaseConfig);
   const customDbId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
-  initializedDb =
-    customDbId && customDbId !== '(default)'
-      ? getFirestore(initializedApp, customDbId)
+  const dbIdArg = customDbId && customDbId !== '(default)' ? customDbId : undefined;
+  try {
+    initializedDb = initializeFirestore(
+      initializedApp,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager()
+        })
+      },
+      dbIdArg
+    );
+  } catch {
+    initializedDb = dbIdArg
+      ? getFirestore(initializedApp, dbIdArg)
       : getFirestore(initializedApp);
+  }
   initializedAuth = getAuth(initializedApp);
   if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
     isAnalyticsSupported()
@@ -398,7 +415,8 @@ export const firebaseDb = {
   async getPublicVehicles(): Promise<Vehicle[]> {
     try {
       ensureOnlineReady('vehicles_public');
-      const snap = await getDocs(collection(db, 'vehicles_public'));
+      const q = query(collection(db, 'vehicles_public'), where('status', '==', 'em_estoque'));
+      const snap = await getDocs(q);
       markSyncOnline();
       return snap.docs.map(d => sanitizePublicVehicle(d.data() as Vehicle));
     } catch (e) {
@@ -407,18 +425,19 @@ export const firebaseDb = {
     }
   },
 
-  // Escuta em tempo real da vitrine pública de veículos
+  // Escuta em tempo real da vitrine pública de veículos (apenas veículos em estoque)
   subscribeToPublicVehicles(onUpdate: (vehicles: Vehicle[]) => void): Unsubscribe {
     try {
       if (forcedOfflineMode || !db) {
         return () => {};
       }
+      const q = query(collection(db, 'vehicles_public'), where('status', '==', 'em_estoque'));
       return onSnapshot(
-        collection(db, 'vehicles_public'),
+        q,
         (snapshot) => {
           markSyncOnline();
           const list = snapshot.docs.map(d => sanitizePublicVehicle(d.data() as Vehicle));
-          if (list.length > 0) {
+          if (list.length > 0 || !snapshot.metadata.fromCache) {
             onUpdate(list);
           }
         },
